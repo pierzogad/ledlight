@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Wi-Fi Settings</title>
+<style>
+  body { font-family: Arial; text-align:center; margin-top:50px; }
+  input { font-size: 1em; padding: 5px; margin:5px;}
+</style>
+</head>
+<body>
+<h1>Wi-Fi Configuration</h1>
+<form method="POST" action="/save_wifi">
+  SSID: <input type="text" name="ssid"><br>
+  Password: <input type="password" name="password"><br>
+  <button type="submit">Save</button>
+</form>
+<p><a href="/">Back to Sensor</a></p>
+</body>
+</html>

@@ -1,0 +1,174 @@
+#include "MyWifi.h"
+
+MyWifi::MyWifi() {
+    // Constructor implementation
+}
+
+MyWifi::~MyWifi() {
+    // Destructor implementation
+}
+
+void MyWifi::init() {
+    if (initialized) {
+        return;
+    }
+    initialized = true;
+    // Constructor implementation
+    preferences.begin("wifi", true);
+    apMode = preferences.getBool("apMode", true);
+    ssid = preferences.getString("ssid", "");
+    password = preferences.getString("password", "");
+    String mac = WiFi.macAddress();
+    mac.replace(":", "");
+    String name = "host_" + mac.substring(mac.length() - 6);
+    apName = preferences.getString("appName", name);
+    preferences.end();
+}
+
+void MyWifi::handle() {
+    init();
+    if (apMode) {
+        handleAPMode();
+    } else {
+        handleClientMode();
+    }
+}
+
+bool MyWifi::setCredentials(const char *ssid, const char *password)
+{
+    this->ssid = String(ssid);
+    this->password = String(password);
+    apMode = this->ssid.isEmpty(); // Switch to AP mode if SSID is empty
+    preferences.begin("wifi", false);
+    if (preferences.isKey("ssid")) {
+        preferences.remove("ssid");
+    }
+    preferences.putString("ssid", this->ssid);
+    if (preferences.isKey("password")) {
+        preferences.remove("password");
+    }
+    preferences.putString("password", this->password);
+    if (preferences.isKey("apMode")) {
+        preferences.remove("apMode");
+    }
+    preferences.putBool("apMode", apMode);
+    preferences.end();
+    WiFi.disconnect();
+    return true;
+}
+
+
+bool MyWifi::isSoftAPConfigured() {
+    wifi_mode_t mode = WiFi.getMode();
+
+    return (mode == WIFI_AP || mode == WIFI_AP_STA);
+}
+
+bool MyWifi::isStaConfigured()
+{
+    return !ssid.isEmpty();
+}
+
+void MyWifi::handleAPMode() {
+    if (isStaConfigured()) {
+        if (attemptReconnect()) {
+            return;
+        }
+    }
+
+    if (isSoftAPConfigured()) {
+        IPAddress ip = WiFi.softAPIP();
+        if (ip != IPAddress(0,0,0,0)) {
+           // SoftAP is running
+           apPendingTimeout = 0; // Clear pending timeout if AP is already running
+           return;
+        }
+    }
+
+    if (apPendingTimeout > 0 && millis() < apPendingTimeout) {
+        // Still within the pending timeout, do not attempt to start AP yet
+        return;
+    }
+
+    if (isStaConfigured()) {
+        WiFi.disconnect();
+        WiFi.mode(WIFI_MODE_APSTA);
+    } else {
+        WiFi.mode(WIFI_MODE_AP);
+    }
+
+    apPendingTimeout = millis() + 30000; // Set a pending timeout of 30 seconds before retrying
+    Serial.print("Start access point with SSID: ");
+    Serial.println(apName);
+    if (!WiFi.softAP(apName.c_str(), nullptr)) {
+        Serial.println("Failed to start access point");
+    } else {
+        Serial.println("Access point started");
+        apPendingTimeout = millis() + 30000; // Clear pending timeout on successful start
+    }
+}
+void MyWifi::handleClientMode() {
+    // Handle Client mode
+    if (ssid.isEmpty()) {
+        Serial.println("SSID is not set. Cannot connect to WiFi.");
+        apMode = true; // Switch to AP mode if SSID is not set
+        return;
+    }
+
+    if (!isConnected()) {
+        if (recoverConnectionTime == 0) {
+            recoverConnectionTime = millis();
+        }
+        if (recoverConnectionTime > 0 && millis() < recoverConnectionTime + 31000) {
+            if (attemptReconnect()) {
+                recoverConnectionTime = 0; // Clear recover connection time on successful reconnection
+                return;
+            }
+        } else {
+            recoverConnectionTime = 0; // Clear recover connection time after timeout
+            apMode = true; // Switch to AP mode after failed reconnection attempts
+            Serial.println("Failed to reconnect to WiFi. Switching to AP mode.");
+        }
+    }
+}
+
+bool MyWifi::attemptReconnect()
+{
+
+    if (lastConnectionAttempt > 0 && millis() < lastConnectionAttempt + 10000) {
+        // Still within the cooldown period, do not attempt to reconnect yet
+        return false;
+    }
+    lastConnectionAttempt = millis();
+    wl_status_t status = WiFi.status(); // Update WiFi status
+    Serial.print("Attempting to reconnect to WiFi. Current status: ");
+    Serial.println(status);
+    if (status == WL_CONNECTED) {
+        Serial.println("Reconnected to WiFi successfully.");
+        lastConnectionAttempt = 0; // Clear last connection attempt time on successful connection
+        apMode = false; // Switch to client mode if connection is successful
+        WiFi.softAPdisconnect(false); // Disconnect any existing SoftAP
+        if (!WiFi.mode(WIFI_MODE_STA)) {
+            Serial.println("Failed to switch to STA mode.");
+        }
+        return true;
+    }
+
+    WiFi.disconnect();
+    WiFi.begin(ssid.c_str(), password.c_str());
+    
+    return false;
+}
+
+bool MyWifi::isConnected() const {
+ 
+    wl_status_t status = WiFi.status();
+    if (status == WL_CONNECTED) {
+        return true;
+    }
+    return false;
+}
+
+bool MyWifi::isActive() {
+    return isConnected() || isSoftAPConfigured();
+}

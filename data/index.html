@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>ESP32 Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="card">
+
+        <h2>Presence Sensor</h2>
+
+        <p>Presence detected:
+            <span class="value" id="present">--</span>
+        </p>
+
+        <p>Distances:
+        <table>
+            <tr>
+                <td>&nbsp;</td>
+                <td>&nbsp;Radar:&nbsp;</td>
+                <td align="right"><span class="value" id="distance">--</span> cm&nbsp;</td>
+                <td>&nbsp;</td>
+            </tr>
+            <tr>
+                <td>&nbsp;<span class="value" id="stat_present">--</span>&nbsp;</td>
+                <td>&nbsp;Stationary:&nbsp;</td>
+                <td align="right">&nbsp;<span class="value" id="stationary">--</span> cm&nbsp;</td>
+                <td>&nbsp;<span class="value" id="stat_power">--</span>%&nbsp;</td>
+            </tr>
+            <tr>
+                <td>&nbsp;<span class="value" id="moving_present">--</span>&nbsp;</td>
+                <td>&nbsp;Moving:&nbsp;</td>
+                <td align="right">&nbsp;<span class="value" id="moving">--</span> cm&nbsp;</td>
+                <td>&nbsp;<span class="value" id="moving_power">--</span>%&nbsp;</td>
+            </tr>
+        </table>
+        </p>
+        <hr>
+
+        <table width="100%">
+            <tr width="100%">
+                <td width="50%">
+                    <h3>WiFi</h3>
+
+                    <p> enabled:&nbsp;<span class="value" id="wifi_on">--</span> </p>
+
+                    <p>
+                        
+                        SSID:&nbsp;
+                        <!-- <span class="value" id="ssid">--</span><span class="value q ql q-0" id="rssi"></span> -->
+                        <span class="value" id="ssid">--</span><span role='img' aria-label='32%' title='76%' class="value q ql q-0" id="rssi"></span>
+                    </p>
+                    <p>
+                        IP: <span class="value" id="ip">--</span> hostname: <span class="value" id="hostname">--</span>
+                    </p>
+
+                    <button onclick="window.location.href='wifi.html'">WiFi Settings</button>
+                </td>
+                <td width="50%">
+                    <h3>WiFi - AP</h3>
+
+                    <p> enabled:&nbsp;<span class="value" id="ap_on">--</span> </p>
+                    <p>
+                        AP SSID: <span class="value" id="ap_ssid">--</span>
+                    </p>
+                    <p>
+                        AP IP: <span class="value" id="ap_ip">--</span>
+                    </p>
+
+                    <button onclick="window.location.href='ap.html'">Ap Settings</button>
+
+                </td>
+            </tr>
+
+        </table>
+
+        <hr>
+
+        <h3>Settings</h3>
+
+        <label>Sensitivity</label><br>
+        <input type="range" id="sens" min="0" max="100">
+        <span id="sensValue"></span>
+
+        <br><br>
+
+        <label>LED Pattern</label><br>
+        <select id="led">
+            <option value="0">Static</option>
+            <option value="1">Blink</option>
+            <option value="2">Pulse</option>
+        </select>
+
+        <br><br>
+
+        <button onclick="save()">Save</button>
+
+        <p id="status"></p>
+
+    </div>
+
+    <script>
+
+        async function update() {
+
+            const r = await fetch('/api/status');
+            const data = await r.json();
+
+            document.getElementById("present").textContent = data.present ? '✔' : '✖';
+            document.getElementById("distance").textContent = data.distance;
+            document.getElementById("wifi_on").textContent = data.wifi_on ? '✔' : '✖';
+            document.getElementById("ap_on").textContent = data.ap_on ? '✔' : '✖';
+            document.getElementById("stat_present").textContent = data.stat_present ? '✔' : '✖';
+            document.getElementById("stationary").textContent = data.stationary;
+            document.getElementById("stat_power").textContent = data.stat_power;
+            document.getElementById("moving_present").textContent = data.moving_present ? '✔' : '✖';
+            document.getElementById("moving").textContent = data.moving;
+            document.getElementById("moving_power").textContent = data.moving_power;
+            document.getElementById("ssid").textContent = data.ssid;
+            document.getElementById("ip").textContent = data.ip;
+            document.getElementById("ssid").textContent = data.ssid;
+            document.getElementById("ip").textContent = data.ip;
+            document.getElementById("ap_ssid").textContent = data.ap_ssid;
+            document.getElementById("ap_ip").textContent = data.ap_ip;
+
+            var rssiClass = calculateRssiClass(data.rssi);
+            document.getElementById("rssi").classList.add(rssiClass);
+        }
+
+        function calculateRssiClass(rssi) {
+            if (rssi >= -50) return "q-4";
+            if (rssi >= -60) return "q-3";
+            if (rssi >= -70) return "q-2";
+            if (rssi >= -80) return "q-1";
+            return "q-0";
+        }
+
+        document.getElementById("sens").oninput = function () {
+            document.getElementById("sensValue").textContent = this.value;
+        }
+
+        async function save() {
+
+            const sens = document.getElementById("sens").value;
+            const led = document.getElementById("led").value;
+
+            await fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sens: sens,
+                    led: led
+                })
+            });
+
+            document.getElementById("status").textContent = "Saved!";
+        }
+
+        setInterval(update, 1000);
+
+        update();
+
+    </script>
+
+</body>
+
+</html>
