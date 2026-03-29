@@ -51,11 +51,13 @@
                     <p>
                         
                         SSID:&nbsp;
-                        <!-- <span class="value" id="ssid">--</span><span class="value q ql q-0" id="rssi"></span> -->
-                        <span class="value" id="ssid">--</span><span role='img' aria-label='32%' title='76%' class="value q ql q-0" id="rssi"></span>
+                        <span class="value ssid" id="ssid">--</span><span role='img' class="value q ql q-0" id="rssi"></span>
                     </p>
                     <p>
-                        IP: <span class="value" id="ip">--</span> hostname: <span class="value" id="hostname">--</span>
+                        IP: <span class="value" id="ip">--</span> 
+                    </p>
+                    <p>
+                        hostname: <span class="value" id="hostname">--</span>
                     </p>
 
                     <button onclick="window.location.href='wifi.html'">WiFi Settings</button>
@@ -69,6 +71,9 @@
                     </p>
                     <p>
                         AP IP: <span class="value" id="ap_ip">--</span>
+                    </p>
+                    <p>
+                        &nbsp;
                     </p>
 
                     <button onclick="window.location.href='ap.html'">Ap Settings</button>
@@ -105,25 +110,31 @@
 
     <script>
 
-        async function update() {
+        async function updateSensor() {
 
-            const r = await fetch('/api/status');
+            const r = await fetch('/api/status/sensor');
             const data = await r.json();
 
             document.getElementById("present").textContent = data.present ? '✔' : '✖';
             document.getElementById("distance").textContent = data.distance;
-            document.getElementById("wifi_on").textContent = data.wifi_on ? '✔' : '✖';
-            document.getElementById("ap_on").textContent = data.ap_on ? '✔' : '✖';
             document.getElementById("stat_present").textContent = data.stat_present ? '✔' : '✖';
             document.getElementById("stationary").textContent = data.stationary;
             document.getElementById("stat_power").textContent = data.stat_power;
             document.getElementById("moving_present").textContent = data.moving_present ? '✔' : '✖';
             document.getElementById("moving").textContent = data.moving;
             document.getElementById("moving_power").textContent = data.moving_power;
+        }
+
+        async function updateWifi() {
+
+            const r = await fetch('/api/status/wifi');
+            const data = await r.json();
+
+            document.getElementById("wifi_on").textContent = data.wifi_on ? '✔' : '✖';
+            document.getElementById("ap_on").textContent = data.ap_on ? '✔' : '✖';
             document.getElementById("ssid").textContent = data.ssid;
             document.getElementById("ip").textContent = data.ip;
-            document.getElementById("ssid").textContent = data.ssid;
-            document.getElementById("ip").textContent = data.ip;
+            document.getElementById("hostname").textContent = data.hostname;
             document.getElementById("ap_ssid").textContent = data.ap_ssid;
             document.getElementById("ap_ip").textContent = data.ap_ip;
 
@@ -160,9 +171,11 @@
             document.getElementById("status").textContent = "Saved!";
         }
 
-        setInterval(update, 1000);
+        setInterval(updateSensor, 1000);
+        setInterval(updateWifi, 3000);
 
-        update();
+        updateSensor();
+        updateWifi();
 
     </script>
 

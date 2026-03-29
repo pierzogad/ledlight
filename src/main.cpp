@@ -13,9 +13,8 @@
 // #include "ESPAsyncWebServer.h"
 #include <WebServer.h>
 #include <LittleFS.h>
+#include <ArduinoJson.h>
 
-// static DNSServer dnsServer;
-// static AsyncWebServer server(80);
 WebServer server(80);
 
 
@@ -28,7 +27,7 @@ const char hostname[] = "light-client.local";
 
 #define LED_PIN     48      // GPIO pin connected to Data In (DI)
 #define NUM_LEDS    1      // Number of LEDs in strip
-#define BRIGHTNESS  64
+#define BRIGHTNESS  16
 #define LED_TYPE    WS2811  // WS2818 works with WS2811/WS2813 timing
 #define COLOR_ORDER GRB
 
@@ -54,9 +53,22 @@ char buf[256];
 int c = 0;
 
 MyWifi wifi;
+unsigned long reading = 0;
 
 void getRadarStatus() {
 {
+
+    if (reading + 1000 < millis()) {
+      reading = millis();
+      if (radar.check() != MyLD2410::Response::DATA) {
+        server.send(500, "application/json", "{\"error\":\"no data\"}");
+      }
+      Serial.println("refreshed");
+    } else {
+      Serial.println("reused");
+    }
+
+
     String json = "{";
     json += "\"present\": " + String(radar.presenceDetected() ? "1" : "0") + ",";
     json += "\"distance\": " + String(radar.detectedDistance()) + ",";
@@ -66,37 +78,219 @@ void getRadarStatus() {
     json += "\"moving\": " + String(radar.movingTargetDistance()) + ",";
     json += "\"stat_power\": " + String(radar.stationaryTargetSignal()) + ",";
     json += "\"stat_present\": " + String(radar.stationaryTargetDetected() ? "1" : "0") + ",";
-    json += "\"stationary\": " + String(radar.stationaryTargetDistance()) + ",";
-    json += "\"ssid\": \"" + wifi.getSsid() + "\",";
-    json += "\"ap_ssid\": \"" + wifi.getApSsid() + "\",";
-    json += "\"ip\": \"" + WiFi.localIP().toString() + "\",";
-    json += "\"ap_ip\": \"" + WiFi.softAPIP().toString() + "\",";
-    json += "\"rssi\": \"" + String(WiFi.RSSI()) + "\",";
-    json += "\"wifi_on\": " + String(WiFi.status() == WL_CONNECTED ? "1" : "0") + ",";
-    json += "\"ap_on\": " + String((WiFi.getMode() == WIFI_MODE_AP 
-      || WiFi.getMode() == WIFI_MODE_APSTA) ? "1" : "0");
+    json += "\"stationary\": " + String(radar.stationaryTargetDistance());
     json += "}";
     server.send(200, "application/json", json);
    }
 }
 
-class request_handler : public RequestHandler
-{public:
-  request_handler() {}
-  bool canHandle(HTTPMethod method, String uri) override {
-    return uri == "/go" && method == HTTP_POST;
-  }
-  bool handle(WebServer& server, HTTPMethod requestMethod, String requestUri) override {
-    if (requestMethod == HTTP_GET) {
-      getRadarStatus();
-      return true;
-    }
+void getWiFiStatus() {
+{
+    String json = "{";
+    json += "\"wifi_on\": " + String(WiFi.status() == WL_CONNECTED ? "1" : "0") + ",";
+    json += "\"ap_on\": " + String((WiFi.getMode() == WIFI_MODE_AP || WiFi.getMode() == WIFI_MODE_APSTA) ? "1" : "0") + ",";
+    json += "\"ssid\": \"" + wifi.getSsid() + "\",";
+    json += "\"hostname\": \"" + wifi.getHostname() + "\",";
+    json += "\"ap_ssid\": \"" + wifi.getApSsid() + "\",";
+    json += "\"ip\": \"" + WiFi.localIP().toString() + "\",";
+    json += "\"ap_ip\": \"" + WiFi.softAPIP().toString() + "\",";
+    json += "\"rssi\": " + String(WiFi.RSSI());
+    json += "}";
+    server.send(200, "application/json", json);
+   }
+}
+
+
+
+enum WIFI_TEST_T {
+  CONNECTED,
+  FAILED,
+  NOCHANGE,
+  BADINPUT
+};
+
+struct creds_t {
+  String ssid;
+  String password;
+  WIFI_TEST_T status;
+};
+
+bool getCreds(creds_t & creds) {
+  
+  JsonDocument doc;
+  // Parse JSON
+  DeserializationError error = deserializeJson(doc, server.arg("plain"));
+  
+  if (error) {
+    String errorMsg = "JSON parse failed: ";
+    errorMsg += error.f_str();
+    Serial.println(errorMsg);
     return false;
   }
-};
+
+  String s = doc[ "ssid"];
+  creds.ssid = s;
+  String p = doc["password"];
+  creds.password = p;
+  return true;
+}
+
+WIFI_TEST_T wiFiNetwork(const creds_t & creds, bool testOnly) {
+
+  Serial.print("Changing network parameters to wifi: ");
+  Serial.print(creds.ssid);
+  Serial.print(" password: ");
+  Serial.println(creds.password);
+
+  if (creds.ssid == wifi.getSsid() && creds.password == wifi.getPassword()) {
+    Serial.println("NO CHANGE");
+    if (wifi.isConnected()) {
+    Serial.println("OK");
+      return NOCHANGE;
+    }
+    Serial.println("NOPE");
+    return FAILED;
+  }
+
+  String oldSsid = wifi.getSsid();
+  String oldPassword = wifi.getPassword();
+
+  wifi.setTempCredentials(creds.ssid.c_str(), creds.password.isEmpty() ? nullptr : creds.password.c_str());
+  unsigned long maxTime = millis() + 10000;
+  
+  WIFI_TEST_T result = FAILED;
+  Serial.println("Waiting for " + creds.ssid);
+  while (millis() < maxTime) {
+    delay(200);
+    wifi.handle();
+    if (wifi.isConnected()) {
+      Serial.println("connected to " + creds.ssid + " or " + wifi.getSsid());
+      result = CONNECTED;
+      break;
+    }
+    Serial.println("waiting ...");
+  }
+  if (result == FAILED) {
+    Serial.println("timeout...");
+  }
+
+  if (testOnly) {
+    Serial.println("Restoring " + oldSsid);
+    wifi.setTempCredentials(oldSsid.c_str(), oldPassword.isEmpty() ? nullptr : oldPassword.c_str());
+    maxTime = millis() + 10000;
+  
+    Serial.println("Waiting for " + creds.ssid);
+    while (millis() < maxTime) {
+      delay(200);
+      wifi.handle();
+      if (wifi.isConnected()) {
+        Serial.println("connected to " + oldSsid + " or " + wifi.getSsid());
+        break;
+      }
+    }
+    Serial.println("done waiting");
+  } else {
+    wifi.setCredentials(creds.ssid.c_str(), creds.password.isEmpty() ? nullptr : creds.password.c_str());
+  }
+  return result;
+}
+
+void setWiFiNetwork() {
+
+    Serial.println(">>>>>>");
+  creds_t creds;
+  if (!getCreds(creds)) {
+    Serial.println(":<");
+    server.send(200, "application/json", "{\"result\":\"bad data\"}");
+    return;
+  }
+
+  wifi.setCredentials(creds.ssid.c_str(), creds.password.isEmpty() ? nullptr : creds.password.c_str());
+  server.send(200, "application/json", "{\"result\":\"saved\"}");
+}
+
+
+
+std::vector<creds_t> results;
+
+void testWiFiNetworkResult() {
+  Serial.println(">>>>>>");
+  creds_t creds;
+  if (!getCreds(creds)) {
+    Serial.println(":<");
+    server.send(200, "application/json", "{\"test_result\":\"bad data\"}");
+    return;
+  }
+
+  Serial.println("checking " + creds.ssid + " with " + creds.password);
+  for (const auto& result : results) {
+    Serial.println(" - found " + result.ssid + " with " + result.password);
+    if (result.ssid == creds.ssid && result.password == creds.password) {
+      if (result.status == CONNECTED || result.status == NOCHANGE) {
+        Serial.println(":>");
+        server.send(200, "application/json", "{\"test_result\":\"OK\"}");
+        return;
+      }
+      Serial.println(":<");
+      server.send(200, "application/json", "{\"test_result\":\"ERROR\"}");
+      return;
+    }
+  }
+  Serial.println(":¬ :~");
+  server.send(200, "application/json", "{\"test_result\":\"NOT_FOUND\"}");
+}
+
+void testWiFiNetwork() {
+
+  Serial.println("In test...");
+  creds_t creds;
+  if (!getCreds(creds)) {
+    server.send(200, "application/json", "{\"test_result\":\"bad data\"}");
+    return;
+  }
+
+  WIFI_TEST_T outcome = wiFiNetwork(creds, true);
+  creds.status = outcome;
+  String result = "OK";
+  if (outcome == FAILED) {
+    result = "FAIL";
+  }
+  Serial.println("Test completed with " + result);
+  bool found = false;
+  for (auto& result : results) {
+    if (result.ssid == creds.ssid && result.password == creds.password) {
+      result.status = outcome;
+      found = true;
+    }
+  }
+  if (!found) {
+    results.push_back(creds);
+  }
+
+  if (outcome == NOCHANGE) {
+    server.send(200, "application/json", "{\"test_result\":\"OK\"}");
+  } // otherwise connection was lost 
+  return;
+}
+
+void listNetworks() {
+  int count = WiFi.scanNetworks();
+
+  String json = "{\"networks\": [";
+  for (int i = 0 ; i < count ; i++) {
+    if (i) {json += ",";}
+    json += "{ \"ssid\":\"" + WiFi.SSID(i) + "\",";
+    json += " \"rssi\":" + String(WiFi.RSSI(i)) + ",";
+    json += " \"open\":" + String((WiFi.encryptionType(i) == WIFI_AUTH_OPEN) ? "1" : "0") + "}";
+  }
+  json += "]}";
+
+  server.send(200, "application/json", json);
+}
 
 void setup() {
   Serial.begin(115200);
+
   wifi.init();
 
   // pinMode(LD2410C_TX, OUTPUT);
@@ -130,7 +324,9 @@ void setup() {
 #else
   radar.enhancedMode(false);
 #endif
-  
+
+  LittleFS.begin(true);
+
   // // start the WiFi OTA library with internal (flash) based storage
   // ArduinoOTA.setHostname(hostname);
   // ArduinoOTA.setMdnsEnabled(true);
@@ -159,27 +355,16 @@ void setup() {
     server.sendHeader("Location", "/index.html", true);
     server.send(302, "text/plain", "");
   });
-  server.on("/api/status", HTTP_GET, getRadarStatus);
+  server.on("/api/status/sensor", HTTP_GET, getRadarStatus);
+  server.on("/api/status/wifi", HTTP_GET, getWiFiStatus);
+  server.on("/api/status/networks", HTTP_GET, listNetworks);
+
+  server.on("/api/config/wifi", HTTP_POST, setWiFiNetwork);
+  server.on("/api/config/wifi_test", HTTP_POST, testWiFiNetwork);
+  server.on("/api/config/wifi_test_result", HTTP_POST, testWiFiNetworkResult);
   server.serveStatic("/", LittleFS, "/");
 
-  // wifi.setCredentials(SECRET_SSID, SECRET_PASS);
-
-  LittleFS.begin(true);
   // configureRadar();
-
-  // server.begin();
-  // for (int i = 0; i < 10; i++) {
-  //   Serial.print(i);
-  //   Serial.println(" Give it some time to connect to Serial Monitor...");
-  //   delay(1000);
-  //   Serial.print("Loaded values are: ");
-  //   Serial.print(wifi.getSsid());
-  //   Serial.print(" and ");    Serial.print(wifi.getPassword());
-  //   Serial.print(" and ");    Serial.println(wifi.isApMode());
-  //   if (i >= 7) {
-  //     wifi.setCredentials(SECRET_SSID, SECRET_PASS);
-  //   }
-  // }
 }
 
 long n = 1;
@@ -269,20 +454,6 @@ void printData(bool flag) {
   }
 
   Serial.println();
-  // const MyLD2410::ValuesArray &mThr = radar.getMovingThresholds();
-  // Serial.print(" moving ");
-  // Serial.print("Resolution (gate-width): ");
-  // Serial.print(radar.getResolution());
-  // Serial.print("cm\nMax range: ");
-  // Serial.print(radar.getRange_cm());
-  // Serial.print("cm\nMoving thresholds    [0,");
-  // Serial.print(mThr.N);
-  // Serial.print("]:");
-  // mThr.forEach(printValue);
-  // Serial.println();
-  // radar.debugOn();
-  // radar.setResolution(flag);
-  // radar.debugOff();
 }
 
 int fc = 0;
@@ -307,26 +478,31 @@ bool serverStarted = false;
 void loop() {
 
   wifi.handle();
-  if (wifi.isConnected()) {
-    ArduinoOTA.handle();
-  }
+  // if (wifi.isConnected()) {
+  //   ArduinoOTA.handle();
+  // }
 
   // 
-  if (!serverStarted && 
-    ((WiFi.status() == WL_CONNECTED) || (WiFi.softAPIP() != IPAddress(0,0,0,0)))) {
-    serverStarted = true;
-    server.begin();
-    Serial.print("Web server started ");
-    Serial.println(serverStarted);
-  } else {
-    if (!serverStarted) {
-      Serial.println("Web server not started yet");
-    }
-    else {
-      Serial.print("Web server running at: ");
-      Serial.print(WiFi.localIP());
-      Serial.print(" or ");
-      Serial.println(WiFi.softAPIP());
+   if (t < millis()) {
+
+    if (!serverStarted && 
+      ((WiFi.status() == WL_CONNECTED) || (WiFi.softAPIP() != IPAddress(0,0,0,0)))) {
+      serverStarted = true;
+      server.begin();
+      Serial.print("Web server started ");
+      Serial.println(serverStarted);
+    } else {
+      if (!serverStarted) {
+        Serial.println("Web server not started yet");
+      }
+      else {
+        Serial.print("Web server running at: ");
+        Serial.print(WiFi.localIP());
+        Serial.print(" on ");
+        Serial.print(WiFi.SSID());
+        Serial.print(" or ");
+        Serial.println(WiFi.softAPIP());
+      }
     }
   }
 
@@ -334,13 +510,16 @@ void loop() {
     server.handleClient();
   }
 
-  long r = random(254) + 1;
-  long g = random(254) + 1;
-  long b = random(254) + 1;
+  long r = random(16);
+  long g = random(16);
+  long b = random(16);
 
-  long X = 255;
+  long X = 60 + random(30);
 
   long sum = r+g+b;
+  if (!sum) {
+    sum = 1;
+  }
   long divider = (256 * X) / sum;
   long rn = (r * divider) / 256;
   long gn = (g * divider) / 256;
@@ -355,27 +534,18 @@ void loop() {
 
 
   leds[0] = combined;
+  // FastLED.show();
+
   FastLED.show();
 
   if (t < millis()) {
-      if (radar.check() == MyLD2410::Response::DATA) {
-        if (++fc > 3) {
-          fc = 0;
-          flag = !flag;
-        }
-        printData(flag);
-      }
+      // Serial.printf("R: %d, G:%d, B:%d => %d, %d, %d => %06X\n", r,g,b,rn,gn,bn,combined);
       
     t = millis() + 1000;
   }
 
   int signalValue = digitalRead(LD2410C_SIGNAL);
-  if (signalValue != lastSignalValue) {
-    Serial.print("Signal pin changed to: ");
-    Serial.println(signalValue);
-    lastSignalValue = signalValue;
-    digitalWrite(LED, signalValue); // Set LED state based on signal pin
-  }   
+  digitalWrite(LED, signalValue); // Set LED state based on signal pin
   // print your WiFi shield's IP address:
   // IPAddress ip = WiFi.localIP();
   // Serial.print("IP Address: ");
@@ -385,5 +555,5 @@ void loop() {
   // Serial.print("signal strength (RSSI):");
   // Serial.print(rssi);
   // Serial.println(" dBm");
-  delay(100);
+  delay(10);
 }

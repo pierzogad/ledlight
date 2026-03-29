@@ -1,20 +1,239 @@
 <!DOCTYPE html>
 <html>
+
 <head>
-<meta charset="UTF-8">
-<title>Wi-Fi Settings</title>
-<style>
-  body { font-family: Arial; text-align:center; margin-top:50px; }
-  input { font-size: 1em; padding: 5px; margin:5px;}
-</style>
+    <meta charset="utf-8">
+  <title>WiFi Scan</title>
+  <style>
+    table {
+      border-collapse: collapse;
+    }
+    th, td {
+      /* border: 1px solid #ccc; */
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #f4f4f4;
+    }
+  </style>
+    <link rel="stylesheet" href="style.css">
 </head>
+
+
 <body>
-<h1>Wi-Fi Configuration</h1>
-<form method="POST" action="/save_wifi">
-  SSID: <input type="text" name="ssid"><br>
-  Password: <input type="password" name="password"><br>
-  <button type="submit">Save</button>
-</form>
-<p><a href="/">Back to Sensor</a></p>
+
+  <div class="card">
+
+  <h2>WiFi Networks</h2>
+
+  <div id="loading">
+    <p align="center">Scanning WiFi networks...</p>
+    <div class="spinner">&nbsp;</div>
+  </div>
+  <div id="loaded" style="display: none">
+    <button onclick="updateList()">Refresh networks list</button>
+  </div>
+
+  <table id="wifiTable">
+    <tbody></tbody>
+  </table>
+
+
+<table>
+   <tr>
+    <td>WiFi</td>
+    <td><input type="text" id="selected_ssid" oninput="resetTestResult()"> </td>
+    <td rowspan="2">
+      <span class="value" id="test_result"> </span>
+      <div id="testing" style="display: none">
+        <div class="spinner">&nbsp;</div>
+      </div>
+      <div id="test" style="display: block">
+        <button onclick="test_connection()">Test connection</button>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td>Password</td>
+    <td><input type="password" id="password"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td>
+      <button onclick="save()">Save</button>
+    </td>
+    <td>
+      <button onclick="window.location.href='index.html'">Cancel</button>
+    </td>
+  </tr>
+</table>
+
+
+</div>
+    <script>
+
+        const lockIcon = `
+        <svg width="16" height="16" viewBox="0 0 24 24">
+          <path fill="currentColor" d="M12 1a5 5 0 00-5 5v3H6a2 2 0 00-2 2v9a2 2 0 002 2h12a2 2 0 002-2v-9a2 2 0 00-2-2h-1V6a5 5 0 00-5-5zm-3 8V6a3 3 0 016 0v3H9z"/>
+        </svg>`;
+
+        const unlockIcon = `
+        <svg width="16" height="16" viewBox="0 0 24 24">
+          <path fill="currentColor" d="M17 8V6a5 5 0 00-9.9-1h2.02A3 3 0 0115 6v2h-9a2 2 0 00-2 2v9a2 2 0 002 2h12a2 2 0 002-2v-9a2 2 0 00-2-2h-1z"/>
+        </svg>`;
+
+        async function updateList() {
+
+            document.getElementById("loading").style.display = "block";
+            document.getElementById("loaded").style.display = "none";
+            const r = await fetch('/api/status/networks');
+            const data = await r.json();
+
+            const seen = new Set();
+
+            const uniqueNetworks = data.networks.filter(net => {
+              if (seen.has(net.ssid)) return false;
+              seen.add(net.ssid);
+              return true;
+            });
+
+            const tbody = document.querySelector("#wifiTable tbody");
+
+            tbody.innerHTML = uniqueNetworks.map(net => {
+              
+              const rssiClass = calculateRssiClass(net.rssi);
+              const icon = net.open
+            ? `<span style="color:green">${unlockIcon}</span>`
+            : `<span style="color:red">${lockIcon}</span>`;
+
+              return `
+            <tr data-ssid="${net.ssid}" data-open="${net.open}"  onclick="selectNetwork('${net.ssid}')">
+              <td class="ssid">${net.ssid}</td>
+              <td><span role='img' class="value q ql ${rssiClass}" id="rssi"></span></td>
+              <td>${icon}</td>
+            </tr>`}).join("");
+
+            const selected = document.getElementById("selected_ssid").value;
+            if (selected) {
+              selectNetwork(selected);
+            }
+
+            document.getElementById("loading").style.display = "none";
+            document.getElementById("loaded").style.display = "block";
+        }
+
+        function selectNetwork(ssid) {
+          resetTestResult();
+          document.querySelectorAll("#wifiTable tr").forEach(tr =>
+            tr.classList.remove("selected")
+          );
+
+          const selectedRow = [...document.querySelectorAll("#wifiTable tbody tr")]
+            .find(tr => tr.dataset.ssid === ssid);
+
+          if (selectedRow) {
+            selectedRow.classList.add("selected");
+            console.log("Found row: " + selectedRow + " with open = " + selectedRow.dataset.open);
+            document.getElementById("selected_ssid").value = ssid;
+            if (selectedRow.dataset.open > 0) {
+              document.getElementById("password").value = "";
+              document.getElementById("password").disabled = true;
+            } else {
+              document.getElementById("password").disabled = false;
+            }
+        }
+      }
+
+      function calculateRssiClass(rssi) {
+            if (rssi >= -50) return "q-4";
+            if (rssi >= -60) return "q-3";
+            if (rssi >= -70) return "q-2";
+            if (rssi >= -80) return "q-1";
+            return "q-0";
+        }
+
+        function resetTestResult() {
+          document.getElementById("test_result").textContent = " ";
+          document.getElementById("test").style.display = "block";
+        }
+        async function save() {
+
+            const ssid = document.getElementById("selected_ssid").value;
+            const password = document.getElementById("password").value;
+            if (ssid === "") {
+              alert("No ssid selected!")
+              return;
+            }
+
+            response = await fetch('/api/config/wifi', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ssid: ssid,
+                    password: password
+                })
+            });
+            const result = await response.json();
+
+            if (result.result === 'saved') {
+              alert("WiFi settings for " + ssid + " have been saved. They will be used after reboot!");
+            } else {
+              alert("error " + result);
+            }            
+        }
+
+        function delay(ms) {
+          return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function test_connection() {
+            document.getElementById("testing").style.display = "block";
+            document.getElementById("test").style.display = "none";
+
+            const ssid = document.getElementById("selected_ssid").value;
+            const password = document.getElementById("password").value;
+            if (ssid === "") {
+              document.getElementById("testing").style.display = "none";
+              document.getElementById("test").style.display = "block";
+              alert("No ssid selected!")
+              return;
+            }
+
+            
+            fetch('/api/config/wifi_test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ssid: ssid,
+                    password: password
+                })
+            });
+
+            await delay(3000);
+            
+            result = await fetch('/api/config/wifi_test_result', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ssid: ssid,
+                    password: password
+                })
+            });
+
+            const json_result = await result.json();
+            const test_result = json_result.test_result;
+
+            document.getElementById("testing").style.display = "none";
+            document.getElementById("test_result").textContent = test_result === 'OK' ? '✔' : '✖';
+            document.getElementById("test_result").style.color = test_result === 'OK' ? 'green' : 'red';
+        }
+
+        updateList();
+
+    </script>
+
 </body>
 </html>

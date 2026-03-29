@@ -18,10 +18,16 @@ void MyWifi::init() {
     apMode = preferences.getBool("apMode", true);
     ssid = preferences.getString("ssid", "");
     password = preferences.getString("password", "");
+    apPassword = preferences.getString("apPassword", "");
+
     String mac = WiFi.macAddress();
     mac.replace(":", "");
-    String name = "host_" + mac.substring(mac.length() - 6);
-    apName = preferences.getString("appName", name);
+    mac.toLowerCase();
+    String defHostname = "iot_" + mac.substring(mac.length() - 6) + ".local";
+    String defApSsid = "iot_" + mac.substring(mac.length() - 6);
+
+    hostname = preferences.getString("hostname", defHostname);
+    apSsid = preferences.getString("apSsid", defApSsid);
     preferences.end();
 }
 
@@ -53,10 +59,35 @@ bool MyWifi::setCredentials(const char *ssid, const char *password)
     }
     preferences.putBool("apMode", apMode);
     preferences.end();
-    WiFi.disconnect();
+    Serial.println("Set creds for " + this->ssid + " and ap is " + apMode);
     return true;
 }
 
+bool MyWifi::setTempCredentials(const char *ssid, const char *password)
+{
+    this->ssid = String(ssid);
+    this->password = String(password);
+    apMode = this->ssid.isEmpty(); // Switch to AP mode if SSID is empty
+    WiFi.disconnect();
+    // force reconnect attempt
+    recoverConnectionTime = millis(); 
+    Serial.println("Set temp creds for " + this->ssid + " and ap is " + apMode);
+    return true;
+}
+
+bool MyWifi::setHostname(const char *hostname)
+{
+    this->hostname = String(hostname);
+    preferences.begin("wifi", false);
+    if (preferences.isKey("hostname")) {
+        preferences.remove("hostname");
+    }
+    preferences.putString("hostname", this->hostname);
+    preferences.end();
+    WiFi.setHostname(hostname);
+    WiFi.disconnect();
+    return true;
+}
 
 bool MyWifi::isSoftAPConfigured() {
     wifi_mode_t mode = WiFi.getMode();
@@ -99,14 +130,15 @@ void MyWifi::handleAPMode() {
 
     apPendingTimeout = millis() + 30000; // Set a pending timeout of 30 seconds before retrying
     Serial.print("Start access point with SSID: ");
-    Serial.println(apName);
-    if (!WiFi.softAP(apName.c_str(), nullptr)) {
+    Serial.println(apSsid);
+    if (!WiFi.softAP(apSsid.c_str(), apPassword.isEmpty() ? nullptr : apPassword.c_str())) {
         Serial.println("Failed to start access point");
     } else {
         Serial.println("Access point started");
         apPendingTimeout = millis() + 30000; // Clear pending timeout on successful start
     }
 }
+
 void MyWifi::handleClientMode() {
     // Handle Client mode
     if (ssid.isEmpty()) {
@@ -155,7 +187,7 @@ bool MyWifi::attemptReconnect()
     }
 
     WiFi.disconnect();
-    WiFi.begin(ssid.c_str(), password.c_str());
+    WiFi.begin(ssid.c_str(), password.isEmpty() ? nullptr : password.c_str());
     
     return false;
 }

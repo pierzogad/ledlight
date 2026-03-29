@@ -11,9 +11,13 @@ public:
     void handle();
     void init();
     bool setCredentials(const char *ssid, const char *password);
-    const String& getSsid() const { return ssid; }
-    const String& getPassword() const { return password; }
-    const String& getApSsid() const { return apName; }
+    bool setTempCredentials(const char *ssid, const char *password);
+    bool setHostname(const char *hostname);
+    const String & getSsid() const { return ssid; }
+    const String & getPassword() const { return password; }
+    const String & getHostname() const { return hostname; }
+    const String & getApSsid() const { return apSsid; }
+    const String & getApPassword() const { return apPassword; }
     const bool isApMode() const { return apMode; }
     bool isConnected() const;
     bool isActive();
@@ -23,7 +27,9 @@ private:
     bool apMode;
     String ssid;
     String password;
-    String apName;
+    String hostname;
+    String apSsid;
+    String apPassword;
     unsigned long lastConnectionAttempt = 0;
     unsigned long apPendingTimeout = 0;
     unsigned long recoverConnectionTime = 0;
