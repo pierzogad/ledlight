@@ -9,6 +9,7 @@ public:
     ~MyWifi();
 
     void handle();
+    bool setApSsid(const char *apSsid);
     void init();
     bool setCredentials(const char *ssid, const char *password);
     bool setTempCredentials(const char *ssid, const char *password);

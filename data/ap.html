@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+  <title>Access point</title>
+  <style>
+    table {
+      border-collapse: collapse;
+    }
+    th, td {
+      /* border: 1px solid #ccc; */
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #f4f4f4;
+    }
+  </style>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+
+<body>
+
+  <div class="card">
+
+  <h2>Access point</h2>
+
+<table>
+   <tr>
+    <td>Access point SSID</td>
+    <td><input type="text" id="ap_ssid"> </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td>
+      <button onclick="save()">Save</button>
+    </td>
+    <td>
+      <button onclick="window.location.href='index.html'">Cancel</button>
+    </td>
+  </tr>
+</table>
+
+
+</div>
+    <script>
+
+        async function updateSsid() {
+
+            const r = await fetch('/api/status/wifi');
+            const data = await r.json();
+
+            // document.getElementById("ap_on").textContent = data.ap_on ? '✔' : '✖';
+            // document.getElementById("ap_ssid").textContent = data.ap_ssid;
+            document.getElementById("ap_ssid").value = data.ap_ssid;
+            // document.getElementById("ap_ip").textContent = data.ap_ip;
+        }
+
+        async function save() {
+
+            const ssid = document.getElementById("ap_ssid").value;
+            if (ssid === "") {
+              alert("Empty ssid selected!")
+              return;
+            }
+
+            response = await fetch('/api/config/ap', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ap_ssid: ssid
+                })
+            });
+            const result = await response.json();
+
+            if (result.result === 'saved') {
+              alert("Access point will use SSID: " + ssid + ". This will be used after reboot!");
+            } else {
+              alert("error " + result);
+            }            
+        }
+
+
+        updateSsid();
+
+    </script>
+
+</body>
+</html>

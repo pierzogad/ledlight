@@ -40,6 +40,22 @@ void MyWifi::handle() {
     }
 }
 
+bool MyWifi::setApSsid(const char * apSsid) {
+    if (apSsid == nullptr) {
+        return false;
+    }
+
+    this->apSsid = String(apSsid);
+    preferences.begin("wifi", false);
+    if (preferences.isKey("apSsid")) {
+        preferences.remove("apSsid");
+    }
+    preferences.putString("apSsid", this->apSsid);
+    preferences.end();
+    return true;
+}
+
+
 bool MyWifi::setCredentials(const char *ssid, const char *password)
 {
     this->ssid = String(ssid);
@@ -84,8 +100,6 @@ bool MyWifi::setHostname(const char *hostname)
     }
     preferences.putString("hostname", this->hostname);
     preferences.end();
-    WiFi.setHostname(hostname);
-    WiFi.disconnect();
     return true;
 }
 

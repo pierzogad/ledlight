@@ -61,6 +61,8 @@
                     </p>
 
                     <button onclick="window.location.href='wifi.html'">WiFi Settings</button>
+                    &nbsp;
+                    <button onclick="window.location.href='host.html'">Update Hostname</button>
                 </td>
                 <td width="50%">
                     <h3>WiFi - AP</h3>
@@ -87,6 +89,13 @@
 
         <h3>Settings</h3>
 
+        <p>
+            <label>Restart</label><br>
+            <button onclick="restart()">Restart</button>
+        </p>
+
+
+<!-- 
         <label>Sensitivity</label><br>
         <input type="range" id="sens" min="0" max="100">
         <span id="sensValue"></span>
@@ -105,7 +114,7 @@
         <button onclick="save()">Save</button>
 
         <p id="status"></p>
-
+ -->
     </div>
 
     <script>
@@ -150,26 +159,27 @@
             return "q-0";
         }
 
-        document.getElementById("sens").oninput = function () {
-            document.getElementById("sensValue").textContent = this.value;
+        async function restat(params) {
+            fetch('/api/config/restart');
+            delay(2000);
         }
 
-        async function save() {
+        // async function save() {
 
-            const sens = document.getElementById("sens").value;
-            const led = document.getElementById("led").value;
+        //     const sens = document.getElementById("sens").value;
+        //     const led = document.getElementById("led").value;
 
-            await fetch('/api/config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    sens: sens,
-                    led: led
-                })
-            });
+        //     await fetch('/api/config', {
+        //         method: 'POST',
+        //         headers: { 'Content-Type': 'application/json' },
+        //         body: JSON.stringify({
+        //             sens: sens,
+        //             led: led
+        //         })
+        //     });
 
-            document.getElementById("status").textContent = "Saved!";
-        }
+        //     document.getElementById("status").textContent = "Saved!";
+        // }
 
         setInterval(updateSensor, 1000);
         setInterval(updateWifi, 3000);
