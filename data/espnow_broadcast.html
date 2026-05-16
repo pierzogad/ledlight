@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+  <title>ESP Now - Broadcast</title>
+  <style>
+    table {
+      border-collapse: collapse;
+    }
+    th, td {
+      /* border: 1px solid #ccc; */
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #f4f4f4;
+    }
+  </style>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+
+<body>
+
+  <div class="card">
+
+  <h2>ESP Now</h2>
+
+<table>
+   <tr>
+    <td>ESP now device name</td>
+    <td><input type="text" id="espnow_devicename"> </td>
+  </tr>
+</table>
+
+  <div id="broadcasting" style="display: none">
+    <p align="center">Broadcasting device name...</p>
+    <div class="spinner">&nbsp;</div>
+  </div>
+
+<table>
+  <tr>
+    <td>
+      <button onclick="start()">Save & start broadcasting</button>
+    </td>
+    <td>
+      <button onclick="window.location.href='index.html'">Cancel</button>
+    </td>
+  </tr>
+</table>
+
+
+</div>
+    <script>
+
+        async function updateName() {
+
+            const r = await fetch('/api/status/wifi');
+            const data = await r.json();
+
+            document.getElementById("espnow_devicename").value = data.espnow_devicename;
+        }
+
+        async function off() {
+          document.getElementById("broadcasting").style.display = "none";
+        }
+
+        async function start() {
+
+          const espnow_devicename = document.getElementById("espnow_devicename").value;
+          if (espnow_devicename === "") {
+            alert("Empty device name!")
+            return;
+          }
+
+          document.getElementById("broadcasting").style.display = "block";
+
+          response = await fetch('/api/config/esp_broadcast', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                  espnow_devicename: espnow_devicename
+              })
+          });
+          setInterval(off, 30000);
+        }
+
+
+        updateName();
+
+    </script>
+
+</body>
+</html>

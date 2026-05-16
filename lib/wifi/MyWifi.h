@@ -14,11 +14,16 @@ public:
     bool setCredentials(const char *ssid, const char *password);
     bool setTempCredentials(const char *ssid, const char *password);
     bool setHostname(const char *hostname);
-    const String & getSsid() const { return ssid; }
+    void setChannel(int channel);
+    void setEspnNOWdevicename(const char *espnNOWdevicename);
+    const String &getSsid() const { return ssid; }
     const String & getPassword() const { return password; }
     const String & getHostname() const { return hostname; }
     const String & getApSsid() const { return apSsid; }
     const String & getApPassword() const { return apPassword; }
+    const String & getEspnNOWdevicename() const { return espnNOWdevicename; }
+    
+    const int getChannel() const { return channel; }
     const bool isApMode() const { return apMode; }
     bool isConnected() const;
     bool isActive();
@@ -26,11 +31,13 @@ public:
 private:
     bool initialized = false;
     bool apMode;
+    int channel;
     String ssid;
     String password;
     String hostname;
     String apSsid;
     String apPassword;
+    String espnNOWdevicename;
     unsigned long lastConnectionAttempt = 0;
     unsigned long apPendingTimeout = 0;
     unsigned long recoverConnectionTime = 0;

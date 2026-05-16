@@ -14,7 +14,8 @@ void MyWifi::init() {
     }
     initialized = true;
     // Constructor implementation
-    preferences.begin("wifi", true);
+    preferences.begin("wifi", false);
+    channel = preferences.getInt("channel", 1);
     apMode = preferences.getBool("apMode", true);
     ssid = preferences.getString("ssid", "");
     password = preferences.getString("password", "");
@@ -25,9 +26,11 @@ void MyWifi::init() {
     mac.toLowerCase();
     String defHostname = "iot_" + mac.substring(mac.length() - 6) + ".local";
     String defApSsid = "iot_" + mac.substring(mac.length() - 6);
+    String defEspNOWName = "esp_" + mac.substring(mac.length() - 6);
 
     hostname = preferences.getString("hostname", defHostname);
     apSsid = preferences.getString("apSsid", defApSsid);
+    espnNOWdevicename = preferences.getString("espnow_dev", defEspNOWName);
     preferences.end();
 }
 
@@ -103,7 +106,37 @@ bool MyWifi::setHostname(const char *hostname)
     return true;
 }
 
+void MyWifi::setEspnNOWdevicename(const char *espnNOWdevicename)
+{
+    if (this->espnNOWdevicename.equals(espnNOWdevicename)) {
+        return;
+    }
+    this->espnNOWdevicename = String(espnNOWdevicename);
+    preferences.begin("wifi", false);
+    if (preferences.isKey("espnow_dev")) {
+        preferences.remove("espnow_dev");
+    }
+    preferences.putString("espnow_dev", this->espnNOWdevicename);
+    preferences.end();
+}
+
+
+void MyWifi::setChannel(int channel)
+{
+    if (this->channel == channel) {
+        return;
+    }
+    this->channel = channel;
+    preferences.begin("wifi", false);
+    if (preferences.isKey("channel")) {
+        preferences.remove("channel");
+    }
+    preferences.putInt("channel", this->channel);
+    preferences.end();
+}
+
 bool MyWifi::isSoftAPConfigured() {
+    
     wifi_mode_t mode = WiFi.getMode();
 
     return (mode == WIFI_AP || mode == WIFI_AP_STA);
@@ -139,13 +172,13 @@ void MyWifi::handleAPMode() {
         WiFi.disconnect();
         WiFi.mode(WIFI_MODE_APSTA);
     } else {
-        WiFi.mode(WIFI_MODE_AP);
+        WiFi.mode(WIFI_MODE_APSTA);
     }
 
     apPendingTimeout = millis() + 30000; // Set a pending timeout of 30 seconds before retrying
     Serial.print("Start access point with SSID: ");
     Serial.println(apSsid);
-    if (!WiFi.softAP(apSsid.c_str(), apPassword.isEmpty() ? nullptr : apPassword.c_str())) {
+    if (!WiFi.softAP(apSsid.c_str(), __null, channel)) {
         Serial.println("Failed to start access point");
     } else {
         Serial.println("Access point started");
@@ -194,13 +227,12 @@ bool MyWifi::attemptReconnect()
         lastConnectionAttempt = 0; // Clear last connection attempt time on successful connection
         apMode = false; // Switch to client mode if connection is successful
         WiFi.softAPdisconnect(false); // Disconnect any existing SoftAP
-        if (!WiFi.mode(WIFI_MODE_STA)) {
-            Serial.println("Failed to switch to STA mode.");
-        }
+        setChannel(WiFi.channel());
         return true;
     }
 
     WiFi.disconnect();
+    WiFi.mode(WIFI_MODE_APSTA);
     WiFi.begin(ssid.c_str(), password.isEmpty() ? nullptr : password.c_str());
     
     return false;

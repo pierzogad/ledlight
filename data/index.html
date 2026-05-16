@@ -52,6 +52,7 @@
                         
                         SSID:&nbsp;
                         <span class="value ssid" id="ssid">--</span><span role='img' class="value q ql q-0" id="rssi"></span>
+                        &nbsp;channel<span class="value ssid" id="channel">--</span>
                     </p>
                     <p>
                         IP: <span class="value" id="ip">--</span> 
@@ -87,34 +88,48 @@
 
         <hr>
 
+        
+        <table width="100%">
+            <tr width="100%">
+                <td width="50%">
+                    <h3>esp NOW</h3>
+
+                    <!-- <p> enabled:&nbsp;<span class="value" id="espnow_on">--</span> </p> -->
+                    <p> MAC of this device:&nbsp;<span class="value" id="espnow_mac">--</span> </p>
+                    <p> Name of this device:&nbsp;<span class="value" id="espnow_devicename">--</span> </p>                    
+                    <p> esp_now_sent_total:&nbsp;<span class="value" id="esp_now_sent_total">--</span> </p>                    
+                    <p> esp_now_sent_errors:&nbsp;<span class="value" id="esp_now_sent_errors">--</span> </p>                    
+                    <p> esp_now_received:&nbsp;<span class="value" id="esp_now_received">--</span> </p>                    
+
+                    <button onclick="window.location.href='espnow_broadcast.html'">Configure name</button>
+                </td>
+                <td width="50%">
+                    <h3>Known devices</h3>
+
+                    <table id="espnow_masters">
+                        <tbody></tbody>
+                    </table>
+
+
+                    <button onclick="window.location.href='espnow_discover.html'">Discover</button>
+
+                </td>
+            </tr>
+
+        </table>
+
+        <hr>
+
         <h3>Settings</h3>
 
         <p>
-            <label>Restart</label><br>
-            <button onclick="restart()">Restart</button>
+            <label>Up time</label> <span class="value" id="uptime">--</span> 
+        </p>
+        <p>
+            <button onclick="restart()">Restart </button>
         </p>
 
 
-<!-- 
-        <label>Sensitivity</label><br>
-        <input type="range" id="sens" min="0" max="100">
-        <span id="sensValue"></span>
-
-        <br><br>
-
-        <label>LED Pattern</label><br>
-        <select id="led">
-            <option value="0">Static</option>
-            <option value="1">Blink</option>
-            <option value="2">Pulse</option>
-        </select>
-
-        <br><br>
-
-        <button onclick="save()">Save</button>
-
-        <p id="status"></p>
- -->
     </div>
 
     <script>
@@ -142,10 +157,18 @@
             document.getElementById("wifi_on").textContent = data.wifi_on ? '✔' : '✖';
             document.getElementById("ap_on").textContent = data.ap_on ? '✔' : '✖';
             document.getElementById("ssid").textContent = data.ssid;
+            document.getElementById("channel").textContent = data.channel;
             document.getElementById("ip").textContent = data.ip;
             document.getElementById("hostname").textContent = data.hostname;
             document.getElementById("ap_ssid").textContent = data.ap_ssid;
             document.getElementById("ap_ip").textContent = data.ap_ip;
+            document.getElementById("uptime").textContent = data.uptime;            
+            document.getElementById("espnow_mac").textContent = data.espnow_mac
+            document.getElementById("espnow_devicename").textContent = data.espnow_devicename
+
+            document.getElementById("esp_now_sent_total").textContent = data.esp_now_sent_total
+            document.getElementById("esp_now_sent_errors").textContent = data.esp_now_sent_errors
+            document.getElementById("esp_now_received").textContent = data.esp_now_received
 
             var rssiClass = calculateRssiClass(data.rssi);
             document.getElementById("rssi").classList.add(rssiClass);
@@ -159,27 +182,10 @@
             return "q-0";
         }
 
-        async function restat(params) {
+        async function restart() {
             fetch('/api/config/restart');
             delay(2000);
         }
-
-        // async function save() {
-
-        //     const sens = document.getElementById("sens").value;
-        //     const led = document.getElementById("led").value;
-
-        //     await fetch('/api/config', {
-        //         method: 'POST',
-        //         headers: { 'Content-Type': 'application/json' },
-        //         body: JSON.stringify({
-        //             sens: sens,
-        //             led: led
-        //         })
-        //     });
-
-        //     document.getElementById("status").textContent = "Saved!";
-        // }
 
         setInterval(updateSensor, 1000);
         setInterval(updateWifi, 3000);

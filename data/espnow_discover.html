@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+  <title>ESP Now - discovery</title>
+  <style>
+    table {
+      border-collapse: collapse;
+    }
+    th, td {
+      /* border: 1px solid #ccc; */
+      padding: 8px;
+      text-align: left;
+    }
+    th {
+      background-color: #f4f4f4;
+    }
+  </style>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+
+<body>
+
+  <div class="card">
+
+  <h2>ESP Now - discovery</h2>
+
+  <table id="deviceTable">
+    <tbody></tbody>
+  </table>
+
+<table>
+  <tr>
+    <td>
+      <button onclick="start()">Stat broadcasting</button>
+    </td>
+    <td>
+      <button onclick="window.location.href='index.html'">Cancel</button>
+    </td>
+  </tr>
+</table>
+
+
+</div>
+    <script>
+
+        async function updateDiscovered() {
+            response = await fetch('/api/config/esp_discover', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    dummy: 'data'
+                })
+            });
+            await response.json();
+
+            response = await fetch('/api/config/esp_discovered');
+            const result = await response.json();
+            list = result.espnow_devices;
+
+
+            const tbody = document.querySelector("#deviceTable tbody");
+
+            tbody.innerHTML = list.map(dev => {              
+              return `
+            <tr data-ssid="${dev.name}" onclick="selectNetwork('${dev.name}')">
+              <td class="ssid">${dev.name}</td>
+              <td>${dev.mac}</td>
+            </tr>`}).join("");
+
+        }
+
+      setInterval(updateDiscovered, 1000);
+      updateDiscovered();
+
+    </script>
+
+
+</body>
+</html>
