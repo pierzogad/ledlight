@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>ESP32 Color Editor</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+}
+
+.colorRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+button {
+    padding: 6px 12px;
+}
+
+#colors {
+    margin-bottom: 15px;
+}
+</style>
+</head>
+<body>
+
+<h2>LED Colors</h2>
+
+<div id="colors"></div>
+
+<button id="addBtn" onclick="addColor()">Add Color</button>
+
+<h2>Effects</h2>
+
+<label>
+    Startup effect:
+    <select id="effectsSelect"></select>
+</label>
+
+<br><br>
+
+<label>
+    While On:
+    <select id="whileOnSelect"></select>
+</label>
+
+<br><br>
+
+<button onclick="saveColors()">Save</button>
+<button onclick="window.location.href='index.html'">Back</button>
+
+<script>
+const MAX_COLORS = 6;
+const container = document.getElementById("colors");
+
+let state = [];
+
+function intToHex(rgb) {
+    return "#" + rgb.toString(16).padStart(6, "0");
+}
+
+function hexToInt(hex) {
+    return parseInt(hex.substring(1), 16);
+}
+
+// simple unique id
+function uid() {
+    return Math.random().toString(16).slice(2);
+}
+
+function fillSelect(selectId, config) {
+    const select = document.getElementById(selectId);
+
+    select.innerHTML = "";
+
+    config.available.forEach(option => {
+        const opt = document.createElement("option");
+        opt.value = option;
+        opt.textContent = option;
+
+        if (option === config.selected)
+            opt.selected = true;
+
+        select.appendChild(opt);
+    });
+}
+
+function render() {
+    container.innerHTML = "";
+
+    state.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "colorRow";
+
+        const picker = document.createElement("input");
+        picker.type = "color";
+        picker.value = intToHex(item.value);
+
+        const label = document.createElement("span");
+        label.textContent = picker.value.toUpperCase();
+
+        picker.oninput = () => {
+            item.value = hexToInt(picker.value);
+            label.textContent = picker.value.toUpperCase();
+        };
+
+        const del = document.createElement("button");
+        del.textContent = "Remove";
+
+        del.onclick = () => {
+            state = state.filter(x => x.id !== item.id);
+            render();
+        };
+
+        row.appendChild(picker);
+        row.appendChild(label);
+        row.appendChild(del);
+
+        container.appendChild(row);
+    });
+
+    document.querySelector("#addBtn").disabled = state.length >= MAX_COLORS;
+}
+
+async function loadColors() {
+    const res = await fetch("/api/status/colors");
+    const data = await res.json();
+
+    state = (data.colors || []).map(v => ({
+        id: uid(),
+        value: v
+    }));
+
+    render();
+
+    fillSelect("effectsSelect", data.effects);
+    fillSelect("whileOnSelect", data.while_on);
+}
+
+function addColor() {
+    if (state.length >= MAX_COLORS) return;
+
+    state.push({
+        id: uid(),
+        value: 0xFFFFFF
+    });
+
+    render();
+}
+
+async function saveColors() {
+    const body = {
+        colors: state.map(c => c.value),
+        effects: {
+            selected: document.getElementById("effectsSelect").value
+        },
+        while_on: {
+            selected: document.getElementById("whileOnSelect").value
+        }
+    };
+
+    const response = await fetch("/api/status/colors", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+    });
+
+    alert(response.ok ? "Saved!" : "Save failed");
+}
+
+loadColors();
+</script>
+
+</body>
+</html>
+
+
+

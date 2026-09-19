@@ -27,14 +27,30 @@
 
   <h2>ESP Now - discovery</h2>
 
+
   <table id="deviceTable">
     <tbody></tbody>
   </table>
 
-<table>
+  <div id="broadcasting">
+    <p align="center">Start broadcasting on another device...</p>
+  </div>
+
+ <h3>ESP Now this device will communicate with</h3>
+  <table>
+    <tr>
+      <td>&nbsp;Device name:&nbsp;</td>
+      <td><span class="value" id="esp_name">--</span></td>
+    </tr>
+    <tr>
+      <td>&nbsp;Device MAC:&nbsp;</td>
+      <td><span class="value" id="selected_ssid">--</span></td>
+    </tr>
+ </table>    
+ <table>
   <tr>
     <td>
-      <button onclick="start()">Stat broadcasting</button>
+      <button onclick="save()">Save selected device</button>
     </td>
     <td>
       <button onclick="window.location.href='index.html'">Cancel</button>
@@ -60,12 +76,11 @@
             const result = await response.json();
             list = result.espnow_devices;
 
-
             const tbody = document.querySelector("#deviceTable tbody");
 
             tbody.innerHTML = list.map(dev => {              
               return `
-            <tr data-ssid="${dev.name}" onclick="selectNetwork('${dev.name}')">
+            <tr data-ssid="${dev.mac}" onclick="selectNetwork('${dev.name}', '${dev.mac}')">
               <td class="ssid">${dev.name}</td>
               <td>${dev.mac}</td>
             </tr>`}).join("");
@@ -74,6 +89,51 @@
 
       setInterval(updateDiscovered, 1000);
       updateDiscovered();
+
+
+        function selectNetwork(name, ssid) {
+          document.querySelectorAll("#deviceTable tr").forEach(tr =>
+            tr.classList.remove("selected")
+          );
+
+          const selectedRow = [...document.querySelectorAll("#deviceTable tbody tr")]
+            .find(tr => tr.dataset.ssid === ssid);
+
+          if (selectedRow) {
+            selectedRow.classList.add("selected");
+            console.log("Found row: " + selectedRow + " with = " + selectedRow.dataset.ssid);
+            document.getElementById("esp_name").textContent = name;
+            document.getElementById("selected_ssid").textContent = ssid;
+        }
+      }
+
+      async function save() {
+
+            const ssid = document.getElementById("selected_ssid").textContent;
+            const esp_name = document.getElementById("esp_name").textContent;
+            console.log("Saving " + esp_name + " : " + ssid);
+            if (ssid === "" || ssid === "--") {
+              alert("No device MAC selected!")
+              return;
+            }
+
+            response = await fetch('/api/config/esp_add_device', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    mac: ssid,
+                    esp_name: esp_name
+                })
+            });
+            const result = await response.json();
+
+            if (result.result !== 'saved') {
+              alert("error " + result);
+            } else {
+              window.location.href='index.html'
+            }
+        }
+
 
     </script>
 

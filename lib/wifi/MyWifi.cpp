@@ -1,4 +1,5 @@
 #include "MyWifi.h"
+#include "esp_wifi.h"
 
 MyWifi::MyWifi() {
     // Constructor implementation
@@ -7,6 +8,7 @@ MyWifi::MyWifi() {
 MyWifi::~MyWifi() {
     // Destructor implementation
 }
+
 
 void MyWifi::init() {
     if (initialized) {
@@ -32,6 +34,7 @@ void MyWifi::init() {
     apSsid = preferences.getString("apSsid", defApSsid);
     espnNOWdevicename = preferences.getString("espnow_dev", defEspNOWName);
     preferences.end();
+    wifiActivated(false);
 }
 
 void MyWifi::handle() {
@@ -41,6 +44,45 @@ void MyWifi::handle() {
     } else {
         handleClientMode();
     }
+}
+
+
+void MyWifi::saveParam(const char *key, const String & value) {
+    std::string key_s(key);
+    auto it = customParams.find(key_s);
+    if (it != customParams.end()) {
+        if (it->second == value) {
+            return;
+        }
+        it->second = String(value);
+    } else {
+        customParams.insert({key_s, String(value)});
+    }
+
+
+    preferences.begin("wifi", false);
+    if (preferences.isKey(key)) {
+        preferences.remove(key);
+    }
+    preferences.putString(key, value);
+    preferences.end();
+}
+
+
+const String & MyWifi::getParam(const char *key) {
+    std::string key_s(key);
+    auto it = customParams.find(key_s);
+    if (it != customParams.end()) {
+        return it->second;
+    } 
+    
+    preferences.begin("wifi", true);
+    String value = preferences.getString(key);
+    preferences.end();
+
+    auto result = customParams.insert({key_s, value});
+
+    return result.first->second;
 }
 
 bool MyWifi::setApSsid(const char * apSsid) {
@@ -133,6 +175,7 @@ void MyWifi::setChannel(int channel)
     }
     preferences.putInt("channel", this->channel);
     preferences.end();
+    channelChanged(channel);
 }
 
 bool MyWifi::isSoftAPConfigured() {
@@ -228,10 +271,16 @@ bool MyWifi::attemptReconnect()
         apMode = false; // Switch to client mode if connection is successful
         WiFi.softAPdisconnect(false); // Disconnect any existing SoftAP
         setChannel(WiFi.channel());
+        wifi_config_t wifi_config;
+        esp_wifi_get_config(WIFI_IF_AP, &wifi_config);
+        wifi_config.ap.channel = WiFi.channel();
+        esp_wifi_set_config(WIFI_IF_AP, &wifi_config);
+        wifiActivated(true);
         return true;
     }
 
     WiFi.disconnect();
+    wifiActivated(false);
     WiFi.mode(WIFI_MODE_APSTA);
     WiFi.begin(ssid.c_str(), password.isEmpty() ? nullptr : password.c_str());
     
